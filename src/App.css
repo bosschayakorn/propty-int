@@ -1,38 +1,228 @@
-.App {
-  text-align: center;
-}
+import React, { useState, useEffect } from "react";
+import { createClient } from "@supabase/supabase-js";
 
-.App-logo {
-  height: 40vmin;
-  pointer-events: none;
-}
+// ตั้งค่า Supabase URL และ Public Anon Key
+const SUPABASE_URL = "https://nzjnrlipgvxephqpdigt.supabase.co"; // แก้เป็นของคุณ
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im56am5ybGlwZ3Z4ZXBocXBkaWd0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ1Mzc2OTAsImV4cCI6MjA3MDExMzY5MH0.ibDFGT6K_6UWx5WLQsfTSRvCN0LQDu209FbX_O4EfPo"; // แก้เป็นของคุณ
 
-@media (prefers-reduced-motion: no-preference) {
-  .App-logo {
-    animation: App-logo-spin infinite 20s linear;
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+export default function App() {
+  // โหมด login แค่เซ็ต username/password ง่าย ๆ ในนี้ก่อน
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [inputUser, setInputUser] = useState("");
+  const [inputPass, setInputPass] = useState("");
+  // ดึงข้อมูล listings
+  const [listings, setListings] = useState([]);
+
+  // ข้อมูลที่จะเพิ่ม / แก้ไข
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({
+    project_name: "",
+    room_type: "",
+    bath: "",
+    size: "",
+    floor: "",
+    rental_price: "",
+    selling_price: "",
+    contact: "",
+    availability: "",
+    next_available_date: "",
+  });
+
+  // ดึง listings จาก Supabase
+  async function fetchListings() {
+    const { data, error } = await supabase.from("listings").select("*").order("id");
+    if (error) {
+      alert("Fetch error: " + error.message);
+      return;
+    }
+    setListings(data);
   }
-}
 
-.App-header {
-  background-color: #282c34;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(10px + 2vmin);
-  color: white;
-}
+  useEffect(() => {
+    if (isLoggedIn) fetchListings();
+  }, [isLoggedIn]);
 
-.App-link {
-  color: #61dafb;
-}
+  // ฟังก์ชัน Login แบบง่าย ๆ
+  const handleLogin = () => {
+    if (inputUser === "admin" && inputPass === "1234") {
+      setIsLoggedIn(true);
+    } else {
+      alert("Username or password incorrect");
+    }
+  };
 
-@keyframes App-logo-spin {
-  from {
-    transform: rotate(0deg);
+  // ฟังก์ชัน Logout
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setListings([]);
+  };
+
+  // ฟังก์ชันเพิ่มหรือแก้ไขข้อมูล
+  const handleSave = async () => {
+    if (editing) {
+      // update
+      const { error } = await supabase
+        .from("listings")
+        .update(form)
+        .eq("id", editing);
+      if (error) {
+        alert("Update failed: " + error.message);
+      } else {
+        alert("Updated successfully");
+        setEditing(null);
+        setForm({
+          project_name: "",
+          room_type: "",
+          bath: "",
+          size: "",
+          floor: "",
+          rental_price: "",
+          selling_price: "",
+          contact: "",
+          availability: "",
+          next_available_date: "",
+        });
+        fetchListings();
+      }
+    } else {
+      // insert
+      const { error } = await supabase.from("listings").insert([form]);
+      if (error) {
+        alert("Insert failed: " + error.message);
+      } else {
+        alert("Added successfully");
+        setForm({
+          project_name: "",
+          room_type: "",
+          bath: "",
+          size: "",
+          floor: "",
+          rental_price: "",
+          selling_price: "",
+          contact: "",
+          availability: "",
+          next_available_date: "",
+        });
+        fetchListings();
+      }
+    }
+  };
+
+  // ฟังก์ชันลบข้อมูล
+  const handleDelete = async (id) => {
+    if (!window.confirm("Confirm delete?")) return;
+    const { error } = await supabase.from("listings").delete().eq("id", id);
+    if (error) {
+      alert("Delete failed: " + error.message);
+    } else {
+      fetchListings();
+    }
+  };
+
+  // กดแก้ไข
+  const startEdit = (item) => {
+    setEditing(item.id);
+    setForm({ ...item, next_available_date: item.next_available_date ? item.next_available_date.slice(0, 10) : "" });
+  };
+
+  // UI Login
+  if (!isLoggedIn) {
+    return (
+      <div style={{ padding: 20, fontFamily: "Arial, sans-serif" }}>
+        <h2>Please Login</h2>
+        <div style={{ marginBottom: 12 }}>
+          <input
+            placeholder="Username"
+            value={inputUser}
+            onChange={e => setInputUser(e.target.value)}
+            style={{ padding: 8, fontSize: 16, marginRight: 10 }}
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={inputPass}
+            onChange={e => setInputPass(e.target.value)}
+            style={{ padding: 8, fontSize: 16 }}
+          />
+        </div>
+        <button onClick={handleLogin} style={{ fontSize: 16, padding: "8px 24px" }}>Login</button>
+      </div>
+    );
   }
-  to {
-    transform: rotate(360deg);
-  }
+
+  // UI Dashboard
+  return (
+    <div style={{ padding: 20, fontFamily: "Arial, sans-serif" }}>
+      <header style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h1>Listings Dashboard</h1>
+        <button onClick={handleLogout}>Logout</button>
+      </header>
+
+      {/* Form Add/Edit */}
+      <div style={{ marginBottom: 20, maxWidth: 900 }}>
+        <h3>{editing ? "Edit Listing" : "Add New Listing"}</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
+          <input placeholder="Project Name" value={form.project_name} onChange={e => setForm({...form, project_name: e.target.value})} />
+          <input placeholder="Room Type" value={form.room_type} onChange={e => setForm({...form, room_type: e.target.value})} />
+          <input type="number" placeholder="Bath" value={form.bath} onChange={e => setForm({...form, bath: e.target.value})} />
+          <input type="number" placeholder="Size (sqm)" value={form.size} onChange={e => setForm({...form, size: e.target.value})} />
+          <input type="number" placeholder="Floor" value={form.floor} onChange={e => setForm({...form, floor: e.target.value})} />
+          <input type="number" placeholder="Rental Price" value={form.rental_price} onChange={e => setForm({...form, rental_price: e.target.value})} />
+          <input type="number" placeholder="Selling Price" value={form.selling_price} onChange={e => setForm({...form, selling_price: e.target.value})} />
+          <input placeholder="Contact" value={form.contact} onChange={e => setForm({...form, contact: e.target.value})} />
+          <select value={form.availability} onChange={e => setForm({...form, availability: e.target.value})}>
+            <option value="">Select Availability</option>
+            <option value="Available">Available</option>
+            <option value="Unavailable">Unavailable</option>
+            <option value="Available Soon">Available Soon</option>
+          </select>
+          <input type="date" value={form.next_available_date} onChange={e => setForm({...form, next_available_date: e.target.value})} />
+        </div>
+        <button onClick={handleSave} style={{ marginTop: 14, padding: "8px 26px", fontSize: 16 }}>
+          {editing ? "Update Listing" : "Add Listing"}
+        </button>
+      </div>
+
+      {/* Listings Table */}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead>
+          <tr style={{ borderBottom: "2px solid #ccc" }}>
+            <th style={{ padding: "8px" }}>Project</th>
+            <th style={{ padding: "8px" }}>Room Type</th>
+            <th style={{ padding: "8px" }}>Bath</th>
+            <th style={{ padding: "8px" }}>Size</th>
+            <th style={{ padding: "8px" }}>Floor</th>
+            <th style={{ padding: "8px" }}>Rental Price</th>
+            <th style={{ padding: "8px" }}>Selling Price</th>
+            <th style={{ padding: "8px" }}>Contact</th>
+            <th style={{ padding: "8px" }}>Availability</th>
+            <th style={{ padding: "8px" }}>Next Available Date</th>
+            <th style={{ padding: "8px" }}>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {listings.map(item => (
+            <tr key={item.id} style={{ borderBottom: "1px solid #ddd" }}>
+              <td style={{ padding: "8px" }}>{item.project_name}</td>
+              <td style={{ padding: "8px" }}>{item.room_type}</td>
+              <td style={{ padding: "8px" }}>{item.bath}</td>
+              <td style={{ padding: "8px" }}>{item.size}</td>
+              <td style={{ padding: "8px" }}>{item.floor}</td>
+              <td style={{ padding: "8px" }}>{item.rental_price?.toLocaleString()}</td>
+              <td style={{ padding: "8px" }}>{item.selling_price?.toLocaleString()}</td>
+              <td style={{ padding: "8px" }}>{item.contact}</td>
+              <td style={{ padding: "8px" }}>{item.availability}</td>
+              <td style={{ padding: "8px" }}>{item.next_available_date ? new Date(item.next_available_date).toLocaleDateString() : ""}</td>
+              <td style={{ padding: "8px" }}>
+                <button onClick={() => startEdit(item)} style={{ marginRight: 8 }}>Edit</button>
+                <button onClick={() => handleDelete(item.id)}>Delete</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
